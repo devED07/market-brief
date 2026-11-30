@@ -171,6 +171,17 @@ def _range_bar(key: str, row: dict, last: float | None) -> str:
     )
 
 
+def _asia_bounds(day_str: str) -> tuple[datetime, datetime] | None:
+    try:
+        d = date.fromisoformat(day_str)
+    except Exception:
+        return None
+    prev_d = d - timedelta(days=1)
+    o = datetime(prev_d.year, prev_d.month, prev_d.day, 18, 0, tzinfo=ZoneInfo("America/New_York"))
+    c = datetime(d.year, d.month, d.day, 8, 30, tzinfo=ZoneInfo("Europe/London"))
+    return o, c
+
+
 def _session_bounds(day_str: str, tzname: str, oh: int, om: int, ch: int, cm: int,
                     prev_day_open: bool = False) -> tuple[datetime, datetime] | None:
     try:
@@ -236,7 +247,7 @@ def _day_card(key: str, row: dict, last: float | None, tz, now: datetime, is_pdh
     close_lbl = "Last" if is_today else "Close"
     day_str = row.get("date", "")
     sessions = [
-        ("sbox asia", "Asia (Tokyo)", _session_bounds(day_str, "Asia/Tokyo", 9, 0, 15, 0),
+        ("sbox asia", "Asia Session", _asia_bounds(day_str),
          "High", row.get("asia_h"), row.get("asia_h_t", ""), "Low", row.get("asia_l"), row.get("asia_l_t", "")),
         ("sbox london", "London Session", _session_bounds(day_str, "Europe/London", 8, 30, 16, 30),
          "High", row.get("london_h"), row.get("london_h_t", ""), "Low", row.get("london_l"), row.get("london_l_t", "")),
@@ -346,7 +357,7 @@ def render(brief: dict) -> str:
         panes.append(f'<div class="lvl-pane{active}" id="lvl-{key}">{_asset_pane(key, snap, tz, now)}</div>')
 
     today_str = now.astimezone(tz).strftime("%Y-%m-%d")
-    asia_sub = _fmt_window(_session_bounds(today_str, "Asia/Tokyo", 9, 0, 15, 0), tz)
+    asia_sub = _fmt_window(_asia_bounds(today_str), tz)
     lon_sub = _fmt_window(_session_bounds(today_str, "Europe/London", 8, 30, 16, 30), tz)
     ny_sub = _fmt_window(_session_bounds(today_str, "America/New_York", 9, 30, 16, 0), tz)
     full_sub = _fmt_window(_session_bounds(today_str, "America/New_York", 18, 0, 17, 0, prev_day_open=True), tz)

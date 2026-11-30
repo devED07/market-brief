@@ -14,11 +14,11 @@ from brief.config import load_settings
 
 
 def test_daily_levels_returns_5_completed_days_with_sessions():
-    # Build 6 NY trading days (00:00..16:55 NY)
+    # Build 6 weekday NY trading days (Mon-Fri Nov 16..20, then Mon Nov 23)
     bars = []
     vals = []
-    for day_offset in range(6):
-        day_start = pd.Timestamp(f"2026-11-{16 + day_offset} 00:00", tz="America/New_York").tz_convert("UTC")
+    for day_offset, day_num in enumerate((16, 17, 18, 19, 20, 23)):
+        day_start = pd.Timestamp(f"2026-11-{day_num} 00:00", tz="America/New_York").tz_convert("UTC")
         day_idx = pd.date_range(day_start, periods=204, freq="5min")
         for idx_i, ts in enumerate(day_idx):
             bars.append(ts)
@@ -135,3 +135,60 @@ def test_publish_includes_history_html_without_state(tmp_path, monkeypatch):
         cwd=remote_dir, capture_output=True, text=True, check=True,
     )
     assert sorted(r.stdout.strip().splitlines()) == [".nojekyll", "history.html", "index.html", "meta.json"]
+
+
+def test_history_dedupe_extract_cluster_pre24_and_sweep(tmp_path, monkeypatch):
+    import json
+
+    log_file = tmp_path / "release_log.json"
+    monkeypatch.setattr(L, "LOG_FILE", log_file)
+
+    # Seed legacy log containing duplicate 9:14/9:15 ADP rows + data dict with actual/forecast missing at top level
+    t_lead = datetime(2026, 11, 24, 15, 0, tzinfo=timezone.utc)
+    t_rel = datetime(2026, 11, 25, 13, 30, tzinfo=timezone.utc)
+    log_file.write_text(json.dumps([
+        {"time": "2026-11-10T13:14:00+00:00", "headline": "ADP Weekly Employment Change", "hawk": 0.1, "verdict": "In line"},
+        {"time": "2026-11-10T13:15:00+00:00", "headline": "ADP Weekly Employment Change", "hawk": -0.05, "verdict": "In line"},
+        {"time": "2026-11-23T13:30:00+00:00", "headline": "JOLTS Job Openings", "hawk": 0.7, "verdict": "Leaned hawkish"},
+        {"time": t_lead.isoformat(), "headline": "ISM Services PMI", "hawk": 0.9, "verdict": "Hawkish surprise"},
+        {
+            "time": t_rel.isoformat(),
+            "headline": "Core PCE Price Index m/m",
+            "hawk": -0.08,
+            "verdict": "In line, little reaction",
+            "actual": "",
+            "forecast": "",
+            "previous": "0.3%",
+            "gold_pct": -0.85,
+            "gold_1h_pct": -1.15,
+            "gold_pre24h_pct": -1.80,
+            "data": {
+                "Core PCE Price Index m/m": {"z": 0.0, "text": "0.3% vs 0.3% forecast"},
+                "Prelim GDP q/q": {"z": 2.0, "text": "4.3% vs 3.5% forecast"},
+            },
+        },
+    ]), encoding="utf-8")
+
+    loaded = L.load_log()
+    assert len(loaded) == 4  # 9:14 & 9:15 ADP merged into one
+    pce = next(r for r in loaded if r["headline"] == "Core PCE Price Index m/m")
+    assert pce["actual"] == "0.3%"
+    assert pce["forecast"] == "0.3%"
+
+    cl = L.cluster_score_72h(loaded, t_rel)
+    assert cl["hawkish"] == 2 and cl["dovish"] == 0 and cl["label"] == "2H / 0D"
+
+    brief = {
+        "tz": ZoneInfo("Asia/Manila"),
+        "now": datetime(2026, 11, 25, 16, 0, tzinfo=timezone.utc),
+        "hosted": True,
+        "problems": [],
+        "release_log": loaded,
+    }
+    html = H.render(brief)
+    assert "Pre-24h Gold" in html
+    assert "72h Cluster" in html
+    assert "-1.80%" in html
+    assert "2H / 0D" in html
+    assert "Sweep" in html
+    assert "Co-release: Prelim GDP q/q 4.3% vs 3.5% forecast" in html

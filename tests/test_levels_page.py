@@ -76,19 +76,19 @@ def test_levels_page_renders_tabs_and_3page_nav(tmp_path, monkeypatch):
     assert "Today (Live)" in html
     assert "PDH / PDL" in html
     assert "Full Day" in html
-    assert "Asia (Tokyo)" in html
+    assert "Asia Session" in html
     assert "London Session" in html
     assert "New York Session" in html
     first_card = html[html.index('<article class="day-card'):html.index('</article>')]
     assert (
-        first_card.index("Asia (Tokyo)")
+        first_card.index("Asia Session")
         < first_card.index("London Session")
         < first_card.index("New York Session")
         < first_card.index("Full Day")
     )
     assert "18:00–03:00 ET" not in html
-    # In Asia/Manila (November EST/GMT): Tokyo 8am-2pm, London 4:30pm-12:30am, NY 10:30pm-5am
-    assert "8:00 AM–2:00 PM" in html
+    # In Asia/Manila (November EST/GMT): Asia 7am-4:30pm, London 4:30pm-12:30am, NY 10:30pm-5am
+    assert "7:00 AM–4:30 PM" in html
     assert "4:30 PM–12:30 AM" in html
     assert "10:30 PM–5:00 AM" in html
     assert "7:00 AM–6:00 AM" in html
@@ -153,18 +153,19 @@ def test_levels_page_session_status_badges_in_manila_time():
     }
     html_night = LVL.render(brief)
     gold_night = html_night[html_night.index('id="lvl-gold"'):html_night.index('id="lvl-us30"')]
-    assert "Closed" in _box_chunk(gold_night, "Asia (Tokyo)", "London Session")
+    assert "Closed" in _box_chunk(gold_night, "Asia Session", "London Session")
     assert "Closed" in _box_chunk(gold_night, "London Session", "New York Session")
     assert "Forming" in _box_chunk(gold_night, "New York Session", "Full Day")
     assert "Forming" in _box_chunk(gold_night, "Full Day", None)
 
-    brief["now"] = datetime(2026, 11, 27, 11, 0, tzinfo=ph)
-    html_morning = LVL.render(brief)
-    gold_morning = html_morning[html_morning.index('id="lvl-gold"'):html_morning.index('id="lvl-us30"')]
-    assert "Forming" in _box_chunk(gold_morning, "Asia (Tokyo)", "London Session")
-    assert "Upcoming" in _box_chunk(gold_morning, "London Session", "New York Session")
-    assert "Upcoming" in _box_chunk(gold_morning, "New York Session", "Full Day")
-    assert "Forming" in _box_chunk(gold_morning, "Full Day", None)
+    # At 2:30 PM PHT Asia is still open/Forming until 4:30 PM London open
+    brief["now"] = datetime(2026, 11, 27, 14, 30, tzinfo=ph)
+    html_afternoon = LVL.render(brief)
+    gold_afternoon = html_afternoon[html_afternoon.index('id="lvl-gold"'):html_afternoon.index('id="lvl-us30"')]
+    assert "Forming" in _box_chunk(gold_afternoon, "Asia Session", "London Session")
+    assert "Upcoming" in _box_chunk(gold_afternoon, "London Session", "New York Session")
+    assert "Upcoming" in _box_chunk(gold_afternoon, "New York Session", "Full Day")
+    assert "Forming" in _box_chunk(gold_afternoon, "Full Day", None)
 
     brief["now"] = datetime(2026, 11, 27, 22, 0, tzinfo=ph)
     html_pre_ny = LVL.render(brief)
@@ -176,10 +177,41 @@ def test_levels_page_session_status_badges_in_manila_time():
     gold_ny_open = html_ny_open[html_ny_open.index('id="lvl-gold"'):html_ny_open.index('id="lvl-us30"')]
     assert "Forming" in _box_chunk(gold_ny_open, "New York Session", "Full Day")
 
+    assert LVL._fmt_window(LVL._asia_bounds("2026-07-15"), ph) == "6:00 AM–3:30 PM"
+    assert LVL._fmt_window(LVL._asia_bounds("2026-11-27"), ph) == "7:00 AM–4:30 PM"
     assert LVL._fmt_window(LVL._session_bounds("2026-07-15", "Europe/London", 8, 30, 16, 30), ph) == "3:30 PM–11:30 PM"
     assert LVL._fmt_window(LVL._session_bounds("2026-11-27", "Europe/London", 8, 30, 16, 30), ph) == "4:30 PM–12:30 AM"
     assert LVL._fmt_window(LVL._session_bounds("2026-07-15", "America/New_York", 9, 30, 16, 0), ph) == "9:30 PM–4:00 AM"
     assert LVL._fmt_window(LVL._session_bounds("2026-11-27", "America/New_York", 9, 30, 16, 0), ph) == "10:30 PM–5:00 AM"
+
+
+def test_daily_levels_drops_weekend_ghost_bars():
+    # Simulate Friday Nov 27, synthetic flat Saturday Nov 28 + Sunday Nov 29 before 18:00 ET, and Monday Nov 30
+    fri_idx = pd.date_range("2026-11-27T01:00:00Z", periods=200, freq="5min")  # Friday NY day
+    sat_idx = pd.date_range("2026-11-28T06:00:00Z", periods=100, freq="5min")  # Saturday flat ghost ticks
+    sun_early = pd.date_range("2026-11-29T10:00:00Z", periods=60, freq="5min")  # Sunday before 18:00 ET
+    mon_idx = pd.date_range("2026-11-29T23:00:00Z", periods=90, freq="5min")  # Monday futures day (includes 7am-7:55am PHT open!)
+    idx = fri_idx.append([sat_idx, sun_early, mon_idx])
+
+    highs = pd.Series([3680.0] * len(fri_idx) + [3654.7] * (len(sat_idx) + len(sun_early)) + [3670.0] * len(mon_idx), index=idx)
+    lows = pd.Series([3600.0] * len(fri_idx) + [3654.4] * (len(sat_idx) + len(sun_early)) + [3647.1] * len(mon_idx), index=idx)
+    closes = (highs + lows) / 2.0
+    # Inject Monday 7:25 AM PHT (23:25 UTC Nov 29 = 18:25 EST) wick at 3704.0 inside mon_idx[5]
+    highs.iloc[len(fri_idx) + len(sat_idx) + len(sun_early) + 5] = 3704.0
+    closes.attrs["ohlc_open"] = closes.copy()
+    closes.attrs["ohlc_high"] = highs
+    closes.attrs["ohlc_low"] = lows
+
+    cur = P.current_day_levels(closes)
+    assert cur is not None
+    assert cur["date"] == "2026-11-30"
+    assert cur["asia_h"] == 3704.0
+    assert cur["asia_l"] == 3647.1
+
+    dl = P.daily_levels(closes, days=5)
+    assert [d["date"] for d in dl] == ["2026-11-27"]
+    assert dl[0]["high"] == 3680.0
+    assert dl[0]["low"] == 3600.0
 
 
 def test_session_levels_uses_ohlc_high_low_wicks():

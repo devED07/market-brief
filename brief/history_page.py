@@ -3,6 +3,7 @@
 from html import escape
 
 from .dashboard import CSS as BASE_CSS, _t
+from .leadup import cluster_score_72h, extract_actual_forecast
 
 EXTRA_CSS = """
 .nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -45,6 +46,7 @@ JS = """
   var cat = "all";
   var searchEl = document.getElementById("rel-search");
   var highEl = document.getElementById("rel-high");
+  var revEl = document.getElementById("rel-rev");
   var summaryEl = document.getElementById("rel-summary");
   var emptyEl = document.getElementById("rel-empty-filter");
   var rows = Array.prototype.slice.call(document.querySelectorAll("#rel-tbody tr"));
@@ -72,13 +74,15 @@ JS = """
   function applyFilters(){
     var q = (searchEl ? searchEl.value : "").trim().toLowerCase();
     var highOnly = highEl ? highEl.checked : false;
+    var revOnly = revEl ? revEl.checked : false;
     var shown = 0;
     var hawkG = [], hawkU = [], hawkN = [], doveG = [], doveU = [], doveN = [];
 
     rows.forEach(function(tr){
       var title = tr.getAttribute("data-title") || "";
       var imp = tr.getAttribute("data-impact") || "";
-      var ok = matchCat(title, cat) && (!highOnly || imp === "High") && (!q || title.toLowerCase().indexOf(q) !== -1);
+      var rev = tr.getAttribute("data-rev") || "0";
+      var ok = matchCat(title, cat) && (!highOnly || imp === "High") && (!revOnly || rev === "1") && (!q || title.toLowerCase().indexOf(q) !== -1);
       tr.classList.toggle("hidden-row", !ok);
       if (ok){
         shown += 1;
@@ -125,6 +129,7 @@ JS = """
   });
   if (searchEl) searchEl.addEventListener("input", applyFilters);
   if (highEl) highEl.addEventListener("change", applyFilters);
+  if (revEl) revEl.addEventListener("change", applyFilters);
   applyFilters();
 })();
 """
@@ -152,8 +157,39 @@ def _effect_cell(pct_15m: float | None, pct_1h: float | None) -> str:
     return f'<td><span class="eff {cls}">{lbl}</span>{sub}</td>'
 
 
+def _is_sweep(r: dict) -> bool:
+    data = r.get("data") or {}
+    hl = (r.get("headline") or "").lower()
+    matched_z = [
+        d.get("z") for k, d in data.items()
+        if isinstance(d, dict) and d.get("z") is not None
+        and (k.lower() == hl or hl in k.lower() or k.lower() in hl)
+    ]
+    if not matched_z or not all(abs(z) < 0.15 for z in matched_z):
+        return False
+    g15, g1h = r.get("gold_pct"), r.get("gold_1h_pct")
+    return (g15 is not None and abs(g15) >= 0.60) or (g1h is not None and abs(g1h) >= 0.80)
+
+
+def _has_reversal(r: dict) -> bool:
+    for k15, k1h in (("gold_pct", "gold_1h_pct"), ("us30_pct", "us30_1h_pct"), ("us100_pct", "us100_1h_pct")):
+        p15, p1h = r.get(k15), r.get(k1h)
+        if p15 is not None and p1h is not None and ((p15 >= 0.20 and p1h < 0) or (p15 <= -0.20 and p1h > 0)):
+            return True
+    return False
+
+
+def _pre24_cell(val: float | None) -> str:
+    if val is None:
+        return '<td class="na">—</td>'
+    cls = "up" if val >= 0.15 else "down" if val <= -0.15 else "na"
+    w = ' style="font-weight:700"' if abs(val) >= 1.2 else ""
+    return f'<td><span class="eff {cls}"{w}>{val:+.2f}%</span></td>'
+
+
 def _releases_section(brief: dict, tz) -> str:
-    entries = [r for r in reversed(brief.get("release_log") or []) if not r.get("lead_only")]
+    full_log = brief.get("release_log") or []
+    entries = [r for r in reversed(full_log) if not r.get("lead_only")]
     cats = (
         ("all", "All"), ("cpi", "CPI"), ("nfp", "NFP"), ("pce", "PCE"),
         ("fomc", "FOMC"), ("ppi", "PPI"), ("gdp", "GDP"), ("retail", "Retail"), ("claims", "Claims / Jobs"),
@@ -173,13 +209,28 @@ def _releases_section(brief: dict, tz) -> str:
             tone = ""
             if hawk is not None:
                 tone = "tone-bear" if hawk >= 0.3 else "tone-bull" if hawk <= -0.3 else "tone-flat"
-            actual = escape(r.get("actual") or "—")
-            forecast = escape(r.get("forecast") or "—")
+            raw_act, raw_fc = extract_actual_forecast(r)
+            actual = escape(raw_act or "—")
+            forecast = escape(raw_fc or "—")
             previous = escape(r.get("previous") or "—")
             verdict = escape(r.get("verdict") or "—")
             impact = r.get("impact") or "High"
             imp_cls = "imp" if impact == "High" else "imp med"
             disc = f'<span class="badge disc">{escape(r["discrepancy"])}</span>' if r.get("discrepancy") else ""
+
+            is_sweep = _is_sweep(r)
+            is_rev = _has_reversal(r)
+            sweep_badge = '<span class="badge rev">Sweep</span>' if is_sweep else ""
+            co_hits = [
+                f'{k} {d.get("text", "")}'.strip()
+                for k, d in (r.get("data") or {}).items()
+                if isinstance(d, dict) and k.lower() != (r.get("headline") or "").lower() and abs(d.get("z") or 0) >= 0.5
+            ]
+            co_line = f'<span class="subline">Co-release: {escape(", ".join(co_hits))}</span>' if co_hits else ""
+
+            cl = cluster_score_72h(full_log, r["time"])
+            cl_cls = "down" if cl["net"] > 0 else "up" if cl["net"] < 0 else "na"
+            cl_cell = f'<td><span class="eff {cl_cls}">{escape(cl["label"])}</span></td>' if cl["total"] else '<td class="na">—</td>'
 
             g = r.get("gold_pct")
             u = r.get("us30_pct")
@@ -187,6 +238,7 @@ def _releases_section(brief: dict, tz) -> str:
             attrs = (
                 f'data-title="{escape(r.get("headline", ""))}" '
                 f'data-impact="{escape(impact)}" '
+                f'data-rev="{"1" if (is_sweep or is_rev) else "0"}" '
                 f'data-hawk="{"" if hawk is None else f"{hawk:.3f}"}" '
                 f'data-g="{"" if g is None else f"{g:.3f}"}" '
                 f'data-u="{"" if u is None else f"{u:.3f}"}" '
@@ -196,11 +248,13 @@ def _releases_section(brief: dict, tz) -> str:
                 f'<tr {attrs}>'
                 f'<td class="left">{_t(r["time"], tz, "%b %d")}<span class="subline">{_t(r["time"], tz)}</span></td>'
                 f'<td class="left wrap-txt"><span class="rel-title"><span class="{imp_cls}" title="{escape(impact)} impact"></span>'
-                f'{escape(r.get("headline", ""))}</span></td>'
+                f'{escape(r.get("headline", ""))}</span>{co_line}</td>'
                 f'<td><b>{actual}</b></td>'
                 f'<td>{forecast}</td>'
                 f'<td>{previous}</td>'
-                f'<td class="left wrap-txt"><span class="{tone}" style="font-weight:600">{verdict}</span>{disc}</td>'
+                f'{_pre24_cell(r.get("gold_pre24h_pct"))}'
+                f'{cl_cell}'
+                f'<td class="left wrap-txt"><span class="{tone}" style="font-weight:600">{verdict}</span>{sweep_badge}{disc}</td>'
                 f'{_effect_cell(g, r.get("gold_1h_pct"))}'
                 f'{_effect_cell(u, r.get("us30_1h_pct"))}'
                 f'{_effect_cell(n, r.get("us100_1h_pct"))}'
@@ -209,6 +263,7 @@ def _releases_section(brief: dict, tz) -> str:
         table_html = f"""<div class="tbl-wrap"><table class="hist" id="rel-table">
 <thead><tr>
   <th class="left">Date</th><th class="left">Release</th><th>Actual</th><th>Forecast</th><th>Previous</th>
+  <th>Pre-24h Gold</th><th>72h Cluster</th>
   <th class="left">Verdict</th><th>Gold</th><th>US30</th><th>US100</th>
 </tr></thead>
 <tbody id="rel-tbody">{''.join(rows)}</tbody>
@@ -218,10 +273,11 @@ def _releases_section(brief: dict, tz) -> str:
     return f"""
 <section aria-labelledby="rel-h">
   <h2 id="rel-h">Previous US data releases &amp; market effects</h2>
-  <p class="sub">Initial 15-minute (30–45m for FOMC) move and 1-hour follow-through across Gold, US30 and US100. Actual numbers come from FRED where available.</p>
+  <p class="sub">Initial 15-minute (30–45m for FOMC) move, 1-hour follow-through, Pre-24h Gold drift, and prior 72h Hawkish/Dovish cluster across Gold, US30 and US100.</p>
   <div class="controls">
     {pills}
     <label class="chk"><input type="checkbox" id="rel-high"> High impact only</label>
+    <label class="chk"><input type="checkbox" id="rel-rev"> Reversals / Sweeps</label>
     <input type="search" class="search" id="rel-search" placeholder="Filter releases..." aria-label="Filter releases">
   </div>
   <div class="summary-bar" id="rel-summary" style="display:none"></div>

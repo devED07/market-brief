@@ -12,7 +12,8 @@ for 45 days, so lead-ins from earlier weeks still count.
 """
 
 import json
-from datetime import datetime, timedelta
+import re
+from datetime import datetime, timedelta, timezone
 
 from .config import DATA_DIR
 from .util import atomic_write_json
@@ -151,24 +152,142 @@ def reaction_text(target: dict, side: str) -> str:
 
 # ------------------------------------------------------------------ log
 
+_VS_FORECAST_RE = re.compile(r"^\s*([^\s]+)\s+vs\s+([^\s]+)\s+forecast\b", re.I)
+
+
+def extract_actual_forecast(entry: dict) -> tuple[str, str]:
+    """Return (actual, forecast), falling back to parsing entry['data'] summaries."""
+    actual = (entry.get("actual") or "").strip()
+    forecast = (entry.get("forecast") or "").strip()
+    if actual and forecast:
+        return actual, forecast
+
+    data = entry.get("data") or {}
+    if isinstance(data, dict) and data:
+        hl = (entry.get("headline") or "").lower()
+        ordered = sorted(
+            data.items(),
+            key=lambda kv: 0 if (kv[0].lower() == hl or hl in kv[0].lower() or kv[0].lower() in hl) else 1,
+        )
+        for _k, d in ordered:
+            if not isinstance(d, dict):
+                continue
+            m = _VS_FORECAST_RE.match(d.get("text") or "")
+            if m:
+                actual = actual or m.group(1)
+                forecast = forecast or m.group(2)
+                break
+    return actual, forecast
+
+
+def _dedupe_key(headline: str, when: datetime) -> tuple[str, str]:
+    utc_day = when.astimezone(timezone.utc).date().isoformat()
+    return (headline or "").strip().lower(), utc_day
+
+
+def _merge_entry(prev: dict, cur: dict) -> dict:
+    merged_data = {**(prev.get("data") or {}), **(cur.get("data") or {})}
+    out = dict(prev)
+    out.update(cur)
+    out["data"] = merged_data
+    out["titles"] = cur.get("titles") or prev.get("titles") or []
+    for fld in ("zn_pct", "dxy_pct", "gold_pct", "us30_pct", "us100_pct",
+                "gold_1h_pct", "us30_1h_pct", "us100_1h_pct", "gold_pre24h_pct"):
+        if cur.get(fld) is not None:
+            out[fld] = cur[fld]
+        elif prev.get(fld) is not None:
+            out[fld] = prev[fld]
+        else:
+            out.setdefault(fld, None)
+    for txt_fld in ("previous", "discrepancy"):
+        out[txt_fld] = cur.get(txt_fld) or prev.get(txt_fld) or ""
+    out["actual"] = cur.get("actual") or prev.get("actual") or ""
+    out["forecast"] = cur.get("forecast") or prev.get("forecast") or ""
+    out["actual"], out["forecast"] = extract_actual_forecast(out)
+    return out
+
+
+def _backfill_reactions_from_series(entry: dict, series: dict) -> None:
+    from .prices import pct, price_at
+
+    t = entry["time"]
+    end = t + timedelta(minutes=int(entry.get("window_min") or 15))
+    t_1h = t + timedelta(minutes=60)
+    for skey, f15, f1h in (
+        ("treasury_10y", "zn_pct", None),
+        ("dollar", "dxy_pct", None),
+        ("gold", "gold_pct", "gold_1h_pct"),
+        ("us30", "us30_pct", "us30_1h_pct"),
+        ("us100", "us100_pct", "us100_1h_pct"),
+    ):
+        s = series.get(skey)
+        if s is None or s.empty:
+            continue
+        if f15 and entry.get(f15) is None:
+            entry[f15] = pct(price_at(s, t), price_at(s, end))
+        if f1h and entry.get(f1h) is None:
+            entry[f1h] = pct(price_at(s, t), price_at(s, t_1h))
+    gs = series.get("gold")
+    if gs is not None and not gs.empty and entry.get("gold_pre24h_pct") is None:
+        entry["gold_pre24h_pct"] = pct(price_at(gs, t - timedelta(hours=24), max_gap_min=72 * 60), price_at(gs, t))
+
+
+def cluster_score_72h(log: list[dict], ref_time: datetime) -> dict:
+    """Count preceding Hawkish vs Dovish releases within the prior 72 hours."""
+    start = ref_time - timedelta(hours=72)
+    end = ref_time - timedelta(minutes=5)
+    hawkish = dovish = neutral = 0
+    for entry in log or ():
+        if entry.get("hawk") is None:
+            continue
+        et = entry["time"]
+        if start <= et <= end:
+            h = float(entry["hawk"])
+            if h >= 0.3:
+                hawkish += 1
+            elif h <= -0.3:
+                dovish += 1
+            else:
+                neutral += 1
+    total = hawkish + dovish + neutral
+    return {
+        "hawkish": hawkish,
+        "dovish": dovish,
+        "neutral": neutral,
+        "total": total,
+        "net": hawkish - dovish,
+        "label": f"{hawkish}H / {dovish}D",
+    }
+
+
 def load_log() -> list[dict]:
     try:
         rows = json.loads(LOG_FILE.read_text(encoding="utf-8"))
+        deduped: dict[tuple[str, str], dict] = {}
         for r in rows:
             r["time"] = datetime.fromisoformat(r["time"])
-        return rows
+            r["actual"], r["forecast"] = extract_actual_forecast(r)
+            k = _dedupe_key(r.get("headline", ""), r["time"])
+            deduped[k] = _merge_entry(deduped[k], r) if k in deduped else r
+        return sorted(deduped.values(), key=lambda r: r["time"])
     except Exception:
         return []
 
 
-def update_log(releases: list[dict], now: datetime, persist: bool = True) -> list[dict]:
-    """Adds newly scored releases to the log (merging with prior data) and returns the full log."""
-    log = {r["time"].isoformat(): r for r in (load_log() if persist else [])}
+def update_log(releases: list[dict], now: datetime, persist: bool = True,
+               series: dict | None = None) -> list[dict]:
+    """Adds newly scored releases to the log (deduped by headline + UTC day) and returns the full log."""
+    log: dict[tuple[str, str], dict] = {}
+    if persist:
+        for r in load_log():
+            k = _dedupe_key(r.get("headline", ""), r["time"])
+            log[k] = _merge_entry(log[k], r) if k in log else r
+
     for rel in releases:
         if rel.get("status") != "done":
             continue
-        key = rel["time"].isoformat()
-        prev = log.get(key, {})
+        k = _dedupe_key(rel.get("headline", ""), rel["time"])
+        prev = log.get(k, {})
         merged_data = {**(prev.get("data") or {}), **(rel.get("data") or {})}
         hawk = rel["hawk"] if rel.get("hawk") is not None else prev.get("hawk")
         verdict = rel["verdict"] if rel.get("hawk") is not None else (prev.get("verdict") or rel.get("verdict", ""))
@@ -180,11 +299,7 @@ def update_log(releases: list[dict], now: datetime, persist: bool = True) -> lis
         forecast = ev0.get("forecast", "") or prev.get("forecast", "")
         previous = ev0.get("previous", "") or prev.get("previous", "")
 
-        def _pick(field: str):
-            val = rel.get(field)
-            return val if val is not None else prev.get(field)
-
-        log[key] = {
+        cur_entry = {
             "time": rel["time"],
             "headline": rel["headline"],
             "titles": [e["title"] for e in events] or prev.get("titles", []),
@@ -198,18 +313,24 @@ def update_log(releases: list[dict], now: datetime, persist: bool = True) -> lis
             "forecast": forecast,
             "previous": previous,
             "actual": actual,
-            "zn_pct": _pick("zn_pct"),
-            "dxy_pct": _pick("dxy_pct"),
-            "gold_pct": _pick("gold_pct"),
-            "us30_pct": _pick("us30_pct"),
-            "us100_pct": _pick("us100_pct"),
-            "gold_1h_pct": _pick("gold_1h_pct"),
-            "us30_1h_pct": _pick("us30_1h_pct"),
-            "us100_1h_pct": _pick("us100_1h_pct"),
+            "zn_pct": rel.get("zn_pct"),
+            "dxy_pct": rel.get("dxy_pct"),
+            "gold_pct": rel.get("gold_pct"),
+            "us30_pct": rel.get("us30_pct"),
+            "us100_pct": rel.get("us100_pct"),
+            "gold_1h_pct": rel.get("gold_1h_pct"),
+            "us30_1h_pct": rel.get("us30_1h_pct"),
+            "us100_1h_pct": rel.get("us100_1h_pct"),
+            "gold_pre24h_pct": rel.get("gold_pre24h_pct"),
             "discrepancy": rel.get("discrepancy") or prev.get("discrepancy", ""),
         }
+        log[k] = _merge_entry(prev, cur_entry) if prev else _merge_entry({}, cur_entry)
+
     rows = sorted((r for r in log.values() if now - r["time"] < timedelta(days=KEEP_DAYS)),
                   key=lambda r: r["time"])
+    if series:
+        for r in rows:
+            _backfill_reactions_from_series(r, series)
     if persist:
         atomic_write_json(LOG_FILE, [dict(r, time=r["time"].isoformat()) for r in rows])
     return rows

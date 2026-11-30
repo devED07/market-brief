@@ -203,20 +203,40 @@ def _hl_with_time(day_s: pd.Series, hi_s: pd.Series | None = None,
     )
 
 
+def _filter_trading_days(sorted_s: pd.Series, op_s: pd.Series,
+                         hi_s: pd.Series, lo_s: pd.Series):
+    """Drop synthetic Sat/Sun quotes (e.g. Twelve Data flat weekend ticks) so only Mon-Fri futures days remain."""
+    ny_idx = sorted_s.index.tz_convert(NEW_YORK)
+    sess_dates = (ny_idx + pd.Timedelta(hours=6)).normalize()
+    valid = sess_dates.day_of_week < 5
+    return sorted_s[valid], op_s[valid], hi_s[valid], lo_s[valid], ny_idx[valid], sess_dates[valid]
+
+
 def _session_day_splits(day_s: pd.Series, day_ny: pd.DatetimeIndex,
                         hi_s: pd.Series | None = None,
-                        lo_s: pd.Series | None = None) -> dict[str, float | str | None]:
+                        lo_s: pd.Series | None = None,
+                        trading_date=None) -> dict[str, float | str | None]:
     h_src = day_s if hi_s is None else hi_s
     l_src = day_s if lo_s is None else lo_s
-    tok = day_s.index.tz_convert(TOKYO)
-    tok_m = tok.hour * 60 + tok.minute
-    lon = day_s.index.tz_convert(LONDON)
-    lon_m = lon.hour * 60 + lon.minute
-    ny_m = day_ny.hour * 60 + day_ny.minute
+    if day_s.empty:
+        return {
+            "asia_h": None, "asia_h_t": "", "asia_l": None, "asia_l_t": "",
+            "london_h": None, "london_h_t": "", "london_l": None, "london_l_t": "",
+            "ny_h": None, "ny_h_t": "", "ny_l": None, "ny_l_t": "",
+        }
 
-    m_asia = (tok_m >= 9 * 60) & (tok_m < 15 * 60)
-    m_lon = (lon_m >= 8 * 60 + 30) & (lon_m < 16 * 60 + 30)
-    m_ny = (ny_m >= 9 * 60 + 30) & (ny_m < 16 * 60)
+    d = trading_date.date() if trading_date is not None else (day_ny + pd.Timedelta(hours=6)).normalize()[0].date()
+    prev_d = d - timedelta(days=1)
+
+    asia_start = pd.Timestamp(datetime(prev_d.year, prev_d.month, prev_d.day, 18, 0, tzinfo=NEW_YORK)).tz_convert("UTC")
+    lon_start = pd.Timestamp(datetime(d.year, d.month, d.day, 8, 30, tzinfo=LONDON)).tz_convert("UTC")
+    lon_end = pd.Timestamp(datetime(d.year, d.month, d.day, 16, 30, tzinfo=LONDON)).tz_convert("UTC")
+    ny_start = pd.Timestamp(datetime(d.year, d.month, d.day, 9, 30, tzinfo=NEW_YORK)).tz_convert("UTC")
+    ny_end = pd.Timestamp(datetime(d.year, d.month, d.day, 16, 0, tzinfo=NEW_YORK)).tz_convert("UTC")
+
+    m_asia = (day_s.index >= asia_start) & (day_s.index < lon_start)
+    m_lon = (day_s.index >= lon_start) & (day_s.index < lon_end)
+    m_ny = (day_s.index >= ny_start) & (day_s.index < ny_end)
 
     asia_h, asia_h_t, asia_l, asia_l_t = _hl_with_time(day_s[m_asia], h_src[m_asia], l_src[m_asia])
     lon_h, lon_h_t, lon_l, lon_l_t = _hl_with_time(day_s[m_lon], h_src[m_lon], l_src[m_lon])
@@ -257,7 +277,7 @@ def _build_day_dict(day_s: pd.Series, day_ny: pd.DatetimeIndex, d: pd.Timestamp,
         "chg_pct": pct(op, cl),
         "range_pct": round((hi - lo) / op * 100.0, 2) if (hi is not None and lo is not None and op > 0) else None,
     }
-    row.update(_session_day_splits(day_s, day_ny, hi_s, lo_s))
+    row.update(_session_day_splits(day_s, day_ny, hi_s, lo_s, trading_date=d))
     return row
 
 
@@ -267,8 +287,7 @@ def daily_levels(series: pd.Series, days: int = 5) -> list[dict]:
         return []
     sorted_s = series.sort_index()
     op_s, hi_s, lo_s = _ohlc_for(series, sorted_s)
-    ny_idx = sorted_s.index.tz_convert(NEW_YORK)
-    sess_dates = (ny_idx + pd.Timedelta(hours=6)).normalize()
+    sorted_s, op_s, hi_s, lo_s, ny_idx, sess_dates = _filter_trading_days(sorted_s, op_s, hi_s, lo_s)
     uniq_dates = sess_dates.unique()
     if len(uniq_dates) < 2:
         return []
@@ -291,8 +310,7 @@ def current_day_levels(series: pd.Series) -> dict | None:
         return None
     sorted_s = series.sort_index()
     op_s, hi_s, lo_s = _ohlc_for(series, sorted_s)
-    ny_idx = sorted_s.index.tz_convert(NEW_YORK)
-    sess_dates = (ny_idx + pd.Timedelta(hours=6)).normalize()
+    sorted_s, op_s, hi_s, lo_s, ny_idx, sess_dates = _filter_trading_days(sorted_s, op_s, hi_s, lo_s)
     uniq_dates = sess_dates.unique()
     if len(uniq_dates) == 0:
         return None
@@ -311,25 +329,26 @@ def session_levels(series: pd.Series) -> dict:
         return {}
     sorted_s = series.sort_index()
     op_s, hi_s, lo_s = _ohlc_for(series, sorted_s)
-    ny_idx = sorted_s.index.tz_convert(NEW_YORK)
-    sess_dates = (ny_idx + pd.Timedelta(hours=6)).normalize()
+    sorted_s, op_s, hi_s, lo_s, ny_idx, sess_dates = _filter_trading_days(sorted_s, op_s, hi_s, lo_s)
     uniq_dates = sess_dates.unique()
     if len(uniq_dates) == 0:
         return {}
 
-    cur_mask = sess_dates == uniq_dates[-1]
+    cur_d = uniq_dates[-1]
+    cur_mask = sess_dates == cur_d
     cur_s = sorted_s[cur_mask]
     out: dict[str, float | None] = {
         "today_open": float(op_s[cur_mask].iloc[0]),
         "today_high": float(hi_s[cur_mask].max()),
         "today_low": float(lo_s[cur_mask].min()),
     }
-    out.update(_session_day_splits(cur_s, ny_idx[cur_mask], hi_s[cur_mask], lo_s[cur_mask]))
+    out.update(_session_day_splits(cur_s, ny_idx[cur_mask], hi_s[cur_mask], lo_s[cur_mask], trading_date=cur_d))
 
     if len(uniq_dates) >= 2:
-        prev_mask = sess_dates == uniq_dates[-2]
+        prev_d = uniq_dates[-2]
+        prev_mask = sess_dates == prev_d
         prev_s = sorted_s[prev_mask]
-        prev_splits = _session_day_splits(prev_s, ny_idx[prev_mask], hi_s[prev_mask], lo_s[prev_mask])
+        prev_splits = _session_day_splits(prev_s, ny_idx[prev_mask], hi_s[prev_mask], lo_s[prev_mask], trading_date=prev_d)
         out.update({
             "pdh": float(hi_s[prev_mask].max()),
             "pdl": float(lo_s[prev_mask].min()),
@@ -363,27 +382,26 @@ def snapshot(series: pd.Series, now: datetime) -> dict:
             return None
         return float(sub.iloc[-1])
 
-    ny_idx = sorted_s.index.tz_convert(NEW_YORK)
-    sess_dates = (ny_idx + pd.Timedelta(hours=6)).normalize()
+    td_s, td_op, td_hi, td_lo, _ny_idx, sess_dates = _filter_trading_days(sorted_s, op_s, hi_s, lo_s)
     uniq_dates = sess_dates.unique()
     last_5 = uniq_dates[-5:]
-    window = sorted_s[sess_dates.isin(last_5)]
+    window = td_s[sess_dates.isin(last_5)]
     avg_5d = float(window.mean()) if len(window) > 50 else None
 
     pdh = pdl = range_used = None
     if len(uniq_dates) >= 2:
         prev_mask = sess_dates == uniq_dates[-2]
         if prev_mask.any():
-            pdh = float(hi_s[prev_mask].max())
-            pdl = float(lo_s[prev_mask].min())
+            pdh = float(td_hi[prev_mask].max())
+            pdl = float(td_lo[prev_mask].min())
         today_mask = sess_dates == uniq_dates[-1]
         prior_ranges = []
         for d in uniq_dates[-6:-1]:
             dm = sess_dates == d
-            if dm.sum() >= 12 and float(op_s[dm].iloc[0]) > 0:
-                prior_ranges.append((float(hi_s[dm].max()) - float(lo_s[dm].min())) / float(op_s[dm].iloc[0]) * 100.0)
-        if today_mask.any() and prior_ranges and float(op_s[today_mask].iloc[0]) > 0:
-            today_rng = (float(hi_s[today_mask].max()) - float(lo_s[today_mask].min())) / float(op_s[today_mask].iloc[0]) * 100.0
+            if dm.sum() >= 12 and float(td_op[dm].iloc[0]) > 0:
+                prior_ranges.append((float(td_hi[dm].max()) - float(td_lo[dm].min())) / float(td_op[dm].iloc[0]) * 100.0)
+        if today_mask.any() and prior_ranges and float(td_op[today_mask].iloc[0]) > 0:
+            today_rng = (float(td_hi[today_mask].max()) - float(td_lo[today_mask].min())) / float(td_op[today_mask].iloc[0]) * 100.0
             avg_rng = sum(prior_ranges) / len(prior_ranges)
             if avg_rng > 0:
                 range_used = round(today_rng / avg_rng, 2)

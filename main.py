@@ -188,7 +188,7 @@ def run_cycle(settings, demo: bool, memory: dict, hosted: bool = False) -> tuple
         if gas:
             extras.append(gas)
     B.apply_fred_fallback(releases)
-    log = L.update_log(releases, now, persist=not demo)
+    log = L.update_log(releases, now, persist=not demo, series=None if demo else series)
     leadups = L.build(releases, log, now, extras)
     upcoming_high = [r for r in releases if r["status"] == "upcoming" and r["impact"] == "High"]
 

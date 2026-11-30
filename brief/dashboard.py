@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from html import escape
 
 from .bias import YAHOO_DELAY_MIN, clamp
+from .leadup import cluster_score_72h
 from .prices import LABELS
 from .util import fmt_time, short_title
 
@@ -455,9 +456,17 @@ def _banners(brief: dict, tz, now: datetime) -> str:
         if ev["previous"]:
             fc.append(("previous " if fc else "Previous ") + escape(ev["previous"]))
         fc_txt = (", ".join(fc) + ". ") if fc else ""
+        ctx_bits = []
+        g24 = (brief.get("snaps") or {}).get("gold", {}).get("chg_24h")
+        if g24 is not None:
+            ctx_bits.append(f"Pre-24h Gold {g24:+.2f}%")
+        cl = cluster_score_72h(brief.get("release_log") or [], nxt["time"])
+        if cl["total"]:
+            ctx_bits.append(f"72h cluster {cl['label']}")
+        ctx_txt = f" ({' · '.join(ctx_bits)})." if ctx_bits else ""
         out.append(f'<div class="banner event"><span class="count" data-at="{nxt["time"].isoformat()}"></span>'
                    f'<strong>{escape(nxt["headline"])} at {_t(nxt["time"], tz)}.</strong>'
-                   f'<span>{fc_txt}Expect fast spikes. The bias can flip on the number.</span></div>')
+                   f'<span>{fc_txt}Expect fast spikes. The bias can flip on the number.{escape(ctx_txt)}</span></div>')
     return "".join(out)
 
 
@@ -514,16 +523,15 @@ def _night(brief: dict, tz) -> str:
             if c > o:
                 overlaps.append((o, c))
 
-    for name in ("Tokyo", "London", "New York", "US30 cash"):
+    for name in ("Asia", "London", "New York"):
         segs = []
         s = sess.get(name)
         if s:
             s_list = s.get("segments") or [(s["open"], s["close"])]
-            cls = "seg us30" if name == "US30 cash" else "seg"
             for so, sc in s_list:
                 l, r = pct(so), pct(sc)
                 label = f'{name}: {_t(so, tz)} to {_t(sc, tz)}'
-                segs.append(f'<span class="{cls}" style="left:{l:.2f}%;width:{r - l:.2f}%" title="{escape(label)}"></span>')
+                segs.append(f'<span class="seg" style="left:{l:.2f}%;width:{r - l:.2f}%" title="{escape(label)}"></span>')
             if name == "New York":
                 for oo, oc in overlaps:
                     ol, orr = pct(oo), pct(oc)
@@ -541,8 +549,9 @@ def _night(brief: dict, tz) -> str:
     if overlaps:
         o, c = overlaps[0]
         sub_bits.append(f"London and New York overlap {_t(o, tz)} to {_t(c, tz)} (shaded gold)")
-    if "US30 cash" in sess:
-        sub_bits.append(f"US30 cash session opens {_t(sess['US30 cash']['open'], tz)}")
+    if "New York" in sess:
+        ny_o = sess["New York"].get("segments", [(sess["New York"]["open"], None)])[0][0]
+        sub_bits.append(f"New York session opens {_t(ny_o, tz)}")
     sub = ". ".join(sub_bits) + "." if sub_bits else "No sessions in this window."
 
     return f"""

@@ -192,3 +192,69 @@ def test_history_dedupe_extract_cluster_pre24_and_sweep(tmp_path, monkeypatch):
     assert "2H / 0D" in html
     assert "Sweep" in html
     assert "Co-release: Prelim GDP q/q 4.3% vs 3.5% forecast" in html
+
+
+def test_history_page_renders_this_week_schedule_and_major_badges():
+    ph = ZoneInfo("Asia/Manila")
+    # Monday Nov 30, 2026 22:00 PHT
+    now = datetime(2026, 11, 30, 22, 0, tzinfo=ph)
+    t_old = datetime(2026, 11, 16, 13, 30, tzinfo=timezone.utc)
+    t_ism = datetime(2026, 12, 1, 15, 0, tzinfo=timezone.utc)  # Tue Dec 1 11:00 PM PHT
+    t_nfp = datetime(2026, 12, 4, 13, 30, tzinfo=timezone.utc)  # Fri Dec 4 9:30 PM PHT
+
+    brief = {
+        "tz": ph,
+        "now": now,
+        "hosted": True,
+        "problems": [],
+        "releases": [
+            {
+                "time": t_old, "headline": "Old Print", "others": [], "impact": "High",
+                "lead_only": False, "top_tier": True, "status": "done", "verdict": "In line",
+                "hawk": 0.0, "gold_pct": 0.1, "us30_pct": 0.1, "us100_pct": 0.1,
+                "events": [{"title": "Old Print", "forecast": "1.0%", "previous": "0.9%", "actual": "1.0%"}],
+            },
+            {
+                "time": t_ism, "headline": "ISM Manufacturing PMI", "others": ["ISM Manufacturing Prices"],
+                "impact": "High", "lead_only": False, "top_tier": True, "status": "upcoming",
+                "events": [{"title": "ISM Manufacturing PMI", "forecast": "49.5", "previous": "48.8"}],
+            },
+            {
+                "time": t_nfp, "headline": "Non-Farm Employment Change",
+                "others": ["Average Hourly Earnings m/m", "Unemployment Rate"],
+                "impact": "High", "lead_only": False, "top_tier": True, "status": "upcoming",
+                "events": [{"title": "Non-Farm Employment Change", "forecast": "185K", "previous": "170K"}],
+            },
+        ],
+        "release_log": [
+            {
+                "time": t_old, "headline": "Old Print", "impact": "High", "lead_only": False,
+                "hawk": 0.0, "verdict": "In line", "actual": "1.0%", "forecast": "1.0%", "previous": "0.9%",
+                "gold_pct": 0.1, "gold_1h_pct": 0.1, "us30_pct": 0.1, "us30_1h_pct": 0.1,
+                "us100_pct": 0.1, "us100_1h_pct": 0.1, "discrepancy": "",
+            }
+        ],
+    }
+
+    html = H.render(brief)
+    wk_start = html.index('id="week-table"')
+    wk_end = html.index('id="rel-table"')
+    wk_chunk = html[wk_start:wk_end]
+
+    assert "This week's US releases" in html
+    assert "Non-Farm Employment Change" in wk_chunk
+    assert "ISM Manufacturing PMI" in wk_chunk
+    assert "Average Hourly Earnings m/m, Unemployment Rate" in wk_chunk
+    assert "Major" in wk_chunk
+    assert "Upcoming" in wk_chunk
+    assert "185K" in wk_chunk
+    assert "Old Print" not in wk_chunk
+    assert "Old Print" in html[wk_end:]
+    assert 'id="rel-week"' in html
+    assert 'id="wk-high"' in html
+
+    # Sunday Nov 29 PHT still previews the upcoming Nov 30 - Dec 6 week
+    brief["now"] = datetime(2026, 11, 29, 20, 0, tzinfo=ph)
+    sun_html = H.render(brief)
+    assert "Nov 30" in sun_html
+    assert "Non-Farm Employment Change" in sun_html

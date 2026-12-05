@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Market brief — Session Levels</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#161D27; --panel:#1C2531; --panel-2:#222D3B; --line:#2E3A4A;
+  --text:#E3E7ED; --muted:#8E99AA; --faint:#5F6B7D;
+  --gold:#D1A84A; --us30:#86A9CF; --us100:#7FC4B8;
+  --bull:#5BB585; --bear:#E26A5E; --flat:#A9B2BF; --event:#B793E6;
+  --font:"Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+body{font-family:var(--font);font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased}
+a{color:inherit}
+a:focus-visible,button:focus-visible{outline:2px solid var(--event);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 24px 48px}
+
+/* top bar */
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  padding-bottom:14px;border-bottom:1px solid var(--line)}
+.brand{font-weight:800;font-stretch:75%;font-size:22px;letter-spacing:.01em}
+.brand span{color:var(--gold)}
+.nav{display:flex;gap:6px;align-items:center}
+.nav a{padding:4px 11px;border-radius:5px;font-size:13px;font-weight:600;text-decoration:none;
+  border:1px solid var(--line);color:var(--muted);background:var(--panel)}
+.nav a:hover{color:var(--text)}
+.nav a.active{background:var(--panel-2);color:var(--text);border-color:var(--event)}
+.clock{color:var(--muted);font-size:14px}
+.clock b{color:var(--text);font-weight:600}
+.fresh{display:flex;gap:18px;color:var(--muted);font-size:13px}
+.fresh .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bull);margin-right:6px;vertical-align:1px}
+.fresh .dot.stale{background:var(--bear)}
+
+/* banners */
+.banner{margin:16px 0 0;padding:12px 16px;border-radius:6px;border:1px solid;
+  display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.banner.event{border-color:color-mix(in srgb,var(--event) 55%,transparent);
+  background:color-mix(in srgb,var(--event) 12%,var(--bg))}
+.banner.closed{border-color:var(--line);background:var(--panel)}
+.banner.demo{border-color:color-mix(in srgb,var(--gold) 50%,transparent);background:color-mix(in srgb,var(--gold) 10%,var(--bg))}
+.banner strong{font-weight:700}
+.banner .count{font-weight:800;font-stretch:80%;font-size:20px;color:var(--event)}
+
+/* bias */
+.bias{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:20px}
+.inst{background:var(--panel);border-radius:6px;padding:18px 20px 16px;border-top:3px solid var(--c)}
+.inst.gold{--c:var(--gold)} .inst.us30{--c:var(--us30)} .inst.us100{--c:var(--us100)}
+.inst-head{display:flex;justify-content:space-between;align-items:baseline}
+.inst-name{font-weight:700;font-size:16px;color:var(--c)}
+.inst-sym{color:var(--faint);font-size:13px}
+.verdict{font-weight:800;font-stretch:68%;font-size:clamp(32px,3.5vw,44px);line-height:1;margin:14px 0 6px;letter-spacing:-.005em}
+.tone-bull{color:var(--bull)} .tone-bear{color:var(--bear)} .tone-flat{color:var(--flat)}
+.scoreline{display:flex;align-items:center;gap:12px;margin:12px 0 4px}
+.scorenum{font-weight:700;font-size:15px;min-width:74px;white-space:nowrap}
+.capped{font-size:11px;color:var(--faint)}
+.scale{position:relative;flex:1;height:10px;background:var(--panel-2);border-radius:5px}
+.scale .mid{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--faint)}
+.scale .fill{position:absolute;top:0;bottom:0;border-radius:5px}
+.scale .pin{position:absolute;top:-4px;width:3px;height:18px;border-radius:2px;background:var(--text);transform:translateX(-1px)}
+.scale-ends{display:flex;justify-content:space-between;color:var(--faint);font-size:12px;margin-left:86px}
+.sparkwrap{display:flex;align-items:center;gap:10px;margin:8px 0 2px;color:var(--faint);font-size:12px}
+.spark{width:130px;height:26px;flex:0 0 auto;overflow:visible}
+.levels{color:var(--faint);font-size:12px;margin:4px 0 2px}
+.levels .stretched{color:var(--gold);font-weight:600}
+.lvl-link{color:var(--event);text-decoration:none;font-weight:600;margin-left:6px}
+.lvl-link:hover{text-decoration:underline}
+.rel-out .disc{display:block;color:var(--gold);font-size:12px}
+.agree{color:var(--muted);font-size:13px;margin:8px 0 12px}
+.warn{margin:0 0 12px;padding:9px 12px;border-radius:5px;font-size:13px;line-height:1.45;
+  border:1px solid color-mix(in srgb,var(--gold) 50%,transparent);background:color-mix(in srgb,var(--gold) 10%,var(--panel))}
+.drivers{width:100%;border-collapse:collapse;font-size:14px}
+.drivers td{padding:7px 0;border-top:1px solid var(--line);vertical-align:top}
+.drivers .dn{font-weight:600;padding-right:10px}
+.drivers .dd{display:block;color:var(--muted);font-weight:400;font-size:13px;line-height:1.4;margin-top:1px}
+.drivers .db{width:64px;padding-top:12px}
+.drivers .dp{width:44px;text-align:right;font-weight:600}
+.minibar{position:relative;height:6px;background:var(--panel-2);border-radius:3px}
+.minibar i{position:absolute;top:0;bottom:0;border-radius:3px}
+.minibar:after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--faint)}
+
+/* tonight strip */
+section{margin-top:28px}
+h2{font-size:17px;font-weight:700;margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+.strip{background:var(--panel);border-radius:6px;padding:14px 16px 10px}
+.lane{display:grid;grid-template-columns:86px 1fr;align-items:center;min-height:26px}
+.lane.tall{min-height:38px}
+.lane-name{color:var(--muted);font-size:13px}
+.track{position:relative;height:26px}
+.lane.tall .track{height:38px}
+.track .seg{position:absolute;top:6px;height:14px;border-radius:3px;background:var(--panel-2);
+  border:1px solid var(--line)}
+.track .seg.us30{background:color-mix(in srgb,var(--us30) 35%,var(--panel-2));border-color:color-mix(in srgb,var(--us30) 60%,transparent)}
+.track .seg.overlap{background:color-mix(in srgb,var(--gold) 30%,var(--panel-2));border-color:color-mix(in srgb,var(--gold) 55%,transparent)}
+.track .rel{position:absolute;top:2px;width:3px;height:22px;border-radius:2px;background:var(--event);transform:translateX(-1px)}
+.lane.tall .track .rel{height:32px}
+.track .rel.med{opacity:.5}
+.track .rel-label{position:absolute;top:2px;font-size:12px;color:var(--event);white-space:nowrap;padding-left:7px}
+.track .rel-label.flip{transform:translateX(-100%);padding-left:0;padding-right:7px}
+.track .rel-label.stagger{top:18px}
+.axis{position:relative;height:18px;margin-left:86px;color:var(--faint);font-size:12px}
+.axis span{position:absolute;transform:translateX(-50%)}
+.nowline{position:absolute;top:0;bottom:0;width:2px;background:var(--text);opacity:.85}
+.lanes{position:relative}
+.lanes .nowwrap{position:absolute;top:0;bottom:0;left:86px;right:0;pointer-events:none}
+
+/* lead-ups */
+.leads{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;align-items:start}
+.lead{background:var(--panel);border-radius:6px;padding:16px 18px;border-left:3px solid var(--event)}
+.lead-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.lead-name{font-weight:700;font-size:16px}
+.lead-when{color:var(--muted);font-size:13px}
+.lead-label{font-weight:800;font-stretch:80%;font-size:24px;line-height:1.15;margin:10px 0 2px}
+.lead-conf{color:var(--muted);font-size:13px;margin-bottom:10px}
+.lead-rows{width:100%;border-collapse:collapse;font-size:14px}
+.lead-rows td{padding:6px 0;border-top:1px solid var(--line);vertical-align:baseline}
+.lead-rows .ld{color:var(--muted);width:44px}
+.lead-rows .lv{text-align:right;white-space:nowrap;padding-left:10px}
+.lead-rows tr.pending td{color:var(--faint)}
+.lead p{margin:10px 0 0;font-size:13px;color:var(--muted);max-width:70ch}
+.lead p.fine{color:var(--faint);font-size:12px;margin-top:6px}
+.lead-rows .ln{display:block;color:var(--muted);font-size:12.5px}
+.lead-sc{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
+.lead-sc caption{text-align:left;color:var(--faint);font-size:12px;padding-bottom:4px}
+.lead-sc td{padding:6px 8px 6px 0;border-top:1px solid var(--line);white-space:nowrap}
+.lead-sc td:first-child{color:var(--muted)}
+.lead-sc tr.on td:first-child{color:var(--text);font-weight:600}
+.lead-sc .soft{opacity:.7}
+
+/* lower grid */
+.grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:20px}
+.panel{background:var(--panel);border-radius:6px;padding:14px 18px}
+.day{color:var(--muted);font-size:13px;font-weight:600;margin:12px 0 2px}
+.day:first-child{margin-top:0}
+.rel-row{display:grid;grid-template-columns:72px 1fr auto;gap:10px;padding:8px 0;border-top:1px solid var(--line);align-items:baseline}
+.rel-time{color:var(--muted);font-size:14px}
+.rel-title{font-weight:600}
+.rel-title .imp{display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--event);margin-right:7px;vertical-align:1px}
+.rel-title .imp.med{opacity:.45}
+.rel-meta{color:var(--muted);font-size:13px;margin-top:1px}
+.rel-out{text-align:right;font-size:13px;white-space:nowrap}
+.rel-out .v{font-weight:600;display:block}
+.rel-out .moves{color:var(--muted)}
+.empty{color:var(--muted);padding:8px 0}
+
+table.mk{width:100%;border-collapse:collapse;font-size:14px}
+table.mk th{color:var(--faint);font-weight:500;text-align:right;padding:0 0 6px;font-size:12px}
+table.mk th:first-child{text-align:left}
+table.mk td{padding:8px 0;border-top:1px solid var(--line);text-align:right}
+table.mk td:first-child{text-align:left}
+.mk .nm{font-weight:600}
+.mk .hint{display:block;color:var(--faint);font-size:12px;font-weight:400}
+.up{color:var(--bull)} .down{color:var(--bear)} .na{color:var(--faint)}
+.note{color:var(--faint);font-size:12px;margin-top:10px}
+
+/* headlines */
+.sec-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.sec-head .sub{margin-bottom:0}
+.hl-filter{display:flex;gap:6px}
+.fbtn{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:5px;
+  padding:4px 10px;font-size:12.5px;font-family:inherit;cursor:pointer}
+.fbtn.active{background:var(--panel-2);color:var(--text);border-color:var(--event)}
+.only-tagged .hl.untagged{display:none}
+.hl-empty-tagged{display:none;color:var(--muted);padding:8px 0}
+.only-tagged .hl-empty-tagged.show{display:block}
+.hl{display:grid;grid-template-columns:62px 1fr;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.hl:first-of-type{border-top:0}
+.hl-time{color:var(--muted);font-size:13px}
+.hl a{text-decoration:none}
+.hl a:hover{text-decoration:underline}
+.hl-src{color:var(--faint);font-size:13px;margin-left:6px}
+.tag{display:inline-block;font-size:12px;padding:0 7px;border-radius:9px;margin-left:6px;border:1px solid var(--line);color:var(--muted)}
+.tag.hawkish{color:var(--bear);border-color:color-mix(in srgb,var(--bear) 45%,transparent)}
+.tag.dovish{color:var(--bull);border-color:color-mix(in srgb,var(--bull) 45%,transparent)}
+.tag.risk-off{color:var(--event);border-color:color-mix(in srgb,var(--event) 45%,transparent)}
+.tag.risk-on{color:var(--us30);border-color:color-mix(in srgb,var(--us30) 45%,transparent)}
+.tag.geopolitics{color:var(--gold);border-color:color-mix(in srgb,var(--gold) 45%,transparent)}
+.tag.de-escalation{color:var(--flat);border-color:color-mix(in srgb,var(--flat) 45%,transparent)}
+
+footer{margin-top:32px;padding-top:14px;border-top:1px solid var(--line);color:var(--faint);font-size:12px}
+footer p{margin:4px 0;max-width:80ch}
+.problems{color:var(--bear)}
+
+@media (max-width:1020px){
+  .bias{grid-template-columns:1fr}
+  .verdict{font-size:clamp(36px,7vw,52px)}
+}
+@media (max-width:860px){
+  .wrap{padding:16px 16px 40px}
+  .grid2{grid-template-columns:1fr}
+  .lane{grid-template-columns:64px 1fr}
+  .axis{margin-left:64px}
+  .lanes .nowwrap{left:64px}
+  .scale-ends{margin-left:86px}
+}
+@media (max-width:600px){
+  .leads{grid-template-columns:1fr}
+  .rel-row{grid-template-columns:70px 1fr}
+  .rel-time{white-space:nowrap}
+  .rel-out .moves{display:inline-block}
+  .rel-out{grid-column:2;text-align:left;white-space:normal}
+  .rel-out .v{display:inline;margin-right:8px}
+  .axis span:nth-child(even){display:none}
+  table.mk{font-size:13px}
+  .mk .hint{display:none}
+  .fresh{gap:12px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.nav a{padding:4px 11px;border-radius:5px;font-size:13px;font-weight:600;text-decoration:none;
+  border:1px solid var(--line);color:var(--muted);background:var(--panel)}
+.nav a:hover{color:var(--text)}
+.nav a.active{background:var(--panel-2);color:var(--text);border-color:var(--event)}
+
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 14px}
+.tab{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:6px;
+  padding:7px 14px;font-size:13.5px;font-weight:600;font-family:inherit;cursor:pointer}
+.tab span{font-weight:400;font-size:12px;color:var(--faint);margin-left:6px}
+.tab.active{background:var(--panel-2);color:var(--text);border-color:var(--c,var(--event))}
+.tab.gold{--c:var(--gold)} .tab.us30{--c:var(--us30)} .tab.us100{--c:var(--us100)}
+.lvl-pane{display:none}
+.lvl-pane.active{display:block}
+
+.ref-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:18px}
+.ref-item{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.ref-k{display:block;color:var(--faint);font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.ref-v{display:block;font-size:16px;font-weight:700;margin:2px 0 1px}
+.ref-d{display:block;font-size:12px}
+.stretched{color:var(--gold);font-weight:600}
+
+.day-cards{display:flex;flex-direction:column;gap:14px}
+.day-card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
+.day-card.today{border-left:3px solid var(--event)}
+.day-card.pdh-card{border-left:3px solid var(--gold)}
+.day-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;
+  padding-bottom:10px;border-bottom:1px solid var(--line)}
+.day-title{font-weight:700;font-size:16px}
+.day-meta{color:var(--muted);font-size:13px;display:flex;gap:14px;flex-wrap:wrap;align-items:baseline}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;
+  margin-left:6px;border:1px solid var(--line);color:var(--muted);vertical-align:1px}
+.badge.live{color:var(--event);border-color:color-mix(in srgb,var(--event) 55%,transparent);
+  background:color-mix(in srgb,var(--event) 12%,var(--panel))}
+.badge.pdh{color:var(--gold);border-color:color-mix(in srgb,var(--gold) 55%,transparent);
+  background:color-mix(in srgb,var(--gold) 10%,var(--panel))}
+
+.sess-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+.sbox{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:10px 12px}
+.sbox.forming{border-color:color-mix(in srgb,var(--event) 50%,var(--line))}
+.sbox-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.sbox-name{font-weight:700;font-size:13px}
+.sbox-time{color:var(--faint);font-size:11.5px}
+.sstate{display:inline-block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:1px 5px;border-radius:3px;margin-left:6px;vertical-align:1px}
+.sstate.forming{color:var(--event);background:color-mix(in srgb,var(--event) 16%,var(--panel));border:1px solid color-mix(in srgb,var(--event) 50%,transparent)}
+.sstate.closed{color:var(--muted);background:var(--panel);border:1px solid var(--line)}
+.sstate.upcoming{color:var(--faint);border:1px dashed var(--line)}
+.sbox.asia .sbox-name{color:var(--gold)}
+.sbox.london .sbox-name{color:var(--us30)}
+.sbox.ny .sbox-name{color:var(--event)}
+.lvl-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 0;font-size:13px}
+.lvl-row + .lvl-row{border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.lvl-lbl{color:var(--muted)}
+.lvl-val{font-weight:700}
+.lvl-sub{display:block;font-size:11.5px;color:var(--faint);text-align:right;font-weight:400}
+
+.rangebar-wrap{margin-top:12px;display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--faint)}
+.rangebar{position:relative;flex:1;height:10px;background:var(--bg);border-radius:5px;border:1px solid var(--line)}
+.rseg{position:absolute;top:1px;bottom:1px;border-radius:3px;opacity:.75}
+.rseg.asia{background:var(--gold)}
+.rseg.london{background:var(--us30)}
+.rseg.ny{background:var(--event)}
+.rpin{position:absolute;top:-3px;bottom:-3px;width:3px;border-radius:2px;background:var(--text);transform:translateX(-1px)}
+
+@media (max-width:1020px){.sess-grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.sess-grid{grid-template-columns:1fr}}
+</style>
+</head><body><div class="wrap">
+
+<header class="top">
+  <div><span class="brand">Market <span>brief</span></span></div>
+  <nav class="nav" aria-label="Views">
+    <a href="index.html">Live Brief</a>
+    <a class="active" href="levels.html">Session Levels</a>
+    <a href="history.html">Release History</a>
+  </nav>
+  <div class="fresh">
+    <span><span class="dot"></span>Updated 3:34 PM</span>
+    <span>Sat, Dec 5</span>
+  </div>
+</header>
+
+<section aria-labelledby="lvl-main-h">
+  <h2 id="lvl-main-h">Day-by-day session key levels</h2>
+  <p class="sub">Ordered chronologically in your time zone: Asia (7:00 AM–4:30 PM) → London (4:30 PM–12:30 AM) → New York (10:30 PM–5:00 AM) → Full Day (7:00 AM–6:00 AM), with exact level timestamps and live Closed / Forming / Upcoming states. Bar colors: gold = Asia, blue = London, purple = New York, white pin = current price.</p>
+  <div class="tabs" role="tablist"><button type="button" class="tab gold active" data-tab="gold">Gold<span>XAU/USD · 3,790.5</span></button><button type="button" class="tab us30" data-tab="us30">US30<span>YM=F · 50,794</span></button><button type="button" class="tab us100" data-tab="us100">US100<span>NQ=F · 26,925</span></button></div>
+  <div class="lvl-pane active" id="lvl-gold"><div class="ref-strip">
+  <div class="ref-item"><span class="ref-k">Last Price</span><span class="ref-v">3,790.5</span><span class="ref-d"><span class="na">Twelve Data · live</span></span></div>
+  <div class="ref-item"><span class="ref-k">PDH (Prev High)</span><span class="ref-v">3,776.1</span><span class="ref-d"><span class="down">0.38% below</span></span></div>
+  <div class="ref-item"><span class="ref-k">PDL (Prev Low)</span><span class="ref-v">3,636.7</span><span class="ref-d"><span class="down">4.06% below</span></span></div>
+  <div class="ref-item"><span class="ref-k">PDC (Prev Close)</span><span class="ref-v">3,734.9</span><span class="ref-d"><span class="down">1.47% below</span></span></div>
+  <div class="ref-item"><span class="ref-k">5-Day High</span><span class="ref-v">3,776.1</span><span class="ref-d"><span class="down">0.38% below</span></span></div>
+  <div class="ref-item"><span class="ref-k">5-Day Low</span><span class="ref-v">3,556.0</span><span class="ref-d"><span class="down">6.19% below</span></span></div>
+  <div class="ref-item"><span class="ref-k">Today Range</span><span class="ref-v">1.41× 5d avg</span><span class="ref-d"><span class="na">vs 5-day avg</span></span></div>
+</div><div class="day-cards">
+<article class="day-card today">
+  <div class="day-head">
+    <div class="day-title">Friday, Dec 4<span class="badge live">Today (Live)</span></div>
+    <div class="day-meta">
+      <span>Open <b>3,734.8</b></span>
+      <span>Last <b>3,790.5</b> (<span class="up">+1.49%</span>)</span>
+      <span>Range <b>4.34%</b></span>
+      <span class="na">Inside range</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session<span class="sstate closed">Closed</span></span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,752.9</span><span class="lvl-sub">9:10 AM · <span class="down">0.99% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,631.1</span><span class="lvl-sub">4:00 PM · <span class="down">4.21% below</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session<span class="sstate closed">Closed</span></span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,761.0</span><span class="lvl-sub">12:20 AM · <span class="down">0.78% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,631.2</span><span class="lvl-sub">9:15 PM · <span class="down">4.20% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session<span class="sstate closed">Closed</span></span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,789.1</span><span class="lvl-sub">3:25 AM · <span class="down">0.04% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,712.5</span><span class="lvl-sub">11:25 PM · <span class="down">2.06% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day<span class="sstate closed">Closed</span></span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">3,793.3</span><span class="lvl-sub">6:00 AM · <span class="up">0.07% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">3,631.1</span><span class="lvl-sub">4:00 PM · <span class="down">4.21% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>3,631.1</span><div class="rangebar"><span class="rseg asia" style="left:0.0%;width:75.1%" title="Asia range"></span><span class="rseg london" style="left:0.1%;width:79.9%" title="London range"></span><span class="rseg ny" style="left:50.2%;width:47.2%" title="New York range"></span><span class="rpin" style="left:98.3%" title="Last 3,790.5"></span></div><span>3,793.3</span></div>
+</article>
+<article class="day-card pdh-card">
+  <div class="day-head">
+    <div class="day-title">Thursday, Dec 3<span class="badge pdh">PDH / PDL</span></div>
+    <div class="day-meta">
+      <span>Open <b>3,662.4</b></span>
+      <span>Close <b>3,734.9</b> (<span class="up">+1.98%</span>)</span>
+      <span>Range <b>3.81%</b></span>
+      <span class="up">Above high</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,690.2</span><span class="lvl-sub">3:00 PM · <span class="down">2.65% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,636.7</span><span class="lvl-sub">9:00 AM · <span class="down">4.06% below</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,776.1</span><span class="lvl-sub">9:10 PM · <span class="down">0.38% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,648.8</span><span class="lvl-sub">4:35 PM · <span class="down">3.74% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,771.5</span><span class="lvl-sub">11:10 PM · <span class="down">0.50% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,738.2</span><span class="lvl-sub">1:00 AM · <span class="down">1.38% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">PDH</span><span><span class="lvl-val">3,776.1</span><span class="lvl-sub">9:10 PM · <span class="down">0.38% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">PDL</span><span><span class="lvl-val">3,636.7</span><span class="lvl-sub">9:00 AM · <span class="down">4.06% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>3,636.7</span><div class="rangebar"><span class="rseg asia" style="left:0.0%;width:38.4%" title="Asia range"></span><span class="rseg london" style="left:8.7%;width:91.3%" title="London range"></span><span class="rseg ny" style="left:72.8%;width:23.9%" title="New York range"></span></div><span>3,776.1</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Wednesday, Dec 2</div>
+    <div class="day-meta">
+      <span>Open <b>3,606.5</b></span>
+      <span>Close <b>3,662.3</b> (<span class="up">+1.55%</span>)</span>
+      <span>Range <b>2.97%</b></span>
+      <span class="up">Above high</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,624.8</span><span class="lvl-sub">4:25 PM · <span class="down">4.37% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,571.3</span><span class="lvl-sub">11:15 AM · <span class="down">5.78% below</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,678.4</span><span class="lvl-sub">9:45 PM · <span class="down">2.96% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,619.0</span><span class="lvl-sub">4:50 PM · <span class="down">4.52% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,669.4</span><span class="lvl-sub">4:45 AM · <span class="down">3.20% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,637.2</span><span class="lvl-sub">11:25 PM · <span class="down">4.05% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">3,678.4</span><span class="lvl-sub">9:45 PM · <span class="down">2.96% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">3,571.3</span><span class="lvl-sub">11:15 AM · <span class="down">5.78% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>3,571.3</span><div class="rangebar"><span class="rseg asia" style="left:0.0%;width:49.9%" title="Asia range"></span><span class="rseg london" style="left:44.5%;width:55.5%" title="London range"></span><span class="rseg ny" style="left:61.5%;width:30.1%" title="New York range"></span></div><span>3,678.4</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Tuesday, Dec 1</div>
+    <div class="day-meta">
+      <span>Open <b>3,628.1</b></span>
+      <span>Close <b>3,606.4</b> (<span class="down">-0.60%</span>)</span>
+      <span>Range <b>2.44%</b></span>
+      <span class="up">Above high</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,651.1</span><span class="lvl-sub">4:00 PM · <span class="down">3.68% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,588.6</span><span class="lvl-sub">10:00 AM · <span class="down">5.33% below</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,677.3</span><span class="lvl-sub">8:30 PM · <span class="down">2.99% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,597.5</span><span class="lvl-sub">12:20 AM · <span class="down">5.09% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,661.1</span><span class="lvl-sub">11:00 PM · <span class="down">3.41% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,595.0</span><span class="lvl-sub">2:00 AM · <span class="down">5.16% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">3,677.3</span><span class="lvl-sub">8:30 PM · <span class="down">2.99% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">3,588.6</span><span class="lvl-sub">10:00 AM · <span class="down">5.33% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>3,588.6</span><div class="rangebar"><span class="rseg asia" style="left:0.0%;width:70.5%" title="Asia range"></span><span class="rseg london" style="left:10.0%;width:90.0%" title="London range"></span><span class="rseg ny" style="left:7.2%;width:74.6%" title="New York range"></span></div><span>3,677.3</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Monday, Nov 30</div>
+    <div class="day-meta">
+      <span>Open <b>3,654.4</b></span>
+      <span>Close <b>3,628.0</b> (<span class="down">-0.72%</span>)</span>
+      <span>Range <b>2.59%</b></span>
+      <span class="up">Above high</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,704.0</span><span class="lvl-sub">7:25 AM · <span class="down">2.28% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,647.1</span><span class="lvl-sub">7:00 AM · <span class="down">3.78% below</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,665.8</span><span class="lvl-sub">7:10 PM · <span class="down">3.29% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,609.2</span><span class="lvl-sub">10:20 PM · <span class="down">4.78% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,656.7</span><span class="lvl-sub">11:00 PM · <span class="down">3.53% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,613.3</span><span class="lvl-sub">10:30 PM · <span class="down">4.68% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">3,704.0</span><span class="lvl-sub">7:25 AM · <span class="down">2.28% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">3,609.2</span><span class="lvl-sub">10:20 PM · <span class="down">4.78% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>3,609.2</span><div class="rangebar"><span class="rseg asia" style="left:40.0%;width:60.0%" title="Asia range"></span><span class="rseg london" style="left:0.0%;width:59.7%" title="London range"></span><span class="rseg ny" style="left:4.3%;width:45.8%" title="New York range"></span></div><span>3,704.0</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Friday, Nov 27</div>
+    <div class="day-meta">
+      <span>Open <b>3,567.3</b></span>
+      <span>Close <b>3,654.5</b> (<span class="up">+2.44%</span>)</span>
+      <span>Range <b>3.61%</b></span>
+      <span class="up">Above high</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,679.6</span><span class="lvl-sub">4:20 PM · <span class="down">2.93% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,556.0</span><span class="lvl-sub">9:00 AM · <span class="down">6.19% below</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,684.9</span><span class="lvl-sub">5:05 PM · <span class="down">2.79% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,617.2</span><span class="lvl-sub">11:55 PM · <span class="down">4.57% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">3,657.1</span><span class="lvl-sub">2:05 AM · <span class="down">3.52% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">3,617.2</span><span class="lvl-sub">11:55 PM · <span class="down">4.57% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">3,684.9</span><span class="lvl-sub">5:05 PM · <span class="down">2.79% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">3,556.0</span><span class="lvl-sub">9:00 AM · <span class="down">6.19% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>3,556.0</span><div class="rangebar"><span class="rseg asia" style="left:0.0%;width:95.9%" title="Asia range"></span><span class="rseg london" style="left:47.4%;width:52.6%" title="London range"></span><span class="rseg ny" style="left:47.4%;width:31.0%" title="New York range"></span></div><span>3,684.9</span></div>
+</article></div></div><div class="lvl-pane" id="lvl-us30"><div class="ref-strip">
+  <div class="ref-item"><span class="ref-k">Last Price</span><span class="ref-v">50,794</span><span class="ref-d"><span class="na">~10m delayed</span></span></div>
+  <div class="ref-item"><span class="ref-k">PDH (Prev High)</span><span class="ref-v">51,261</span><span class="ref-d"><span class="up">0.92% above</span></span></div>
+  <div class="ref-item"><span class="ref-k">PDL (Prev Low)</span><span class="ref-v">50,680</span><span class="ref-d"><span class="down">0.22% below</span></span></div>
+  <div class="ref-item"><span class="ref-k">PDC (Prev Close)</span><span class="ref-v">51,206</span><span class="ref-d"><span class="up">0.81% above</span></span></div>
+  <div class="ref-item"><span class="ref-k">5-Day High</span><span class="ref-v">51,496</span><span class="ref-d"><span class="up">1.38% above</span></span></div>
+  <div class="ref-item"><span class="ref-k">5-Day Low</span><span class="ref-v">50,423</span><span class="ref-d"><span class="down">0.73% below</span></span></div>
+  <div class="ref-item"><span class="ref-k">Today Range</span><span class="ref-v">1.66× 5d avg</span><span class="ref-d"><span class="stretched">Stretched</span></span></div>
+</div><div class="day-cards">
+<article class="day-card today">
+  <div class="day-head">
+    <div class="day-title">Friday, Dec 4<span class="badge live">Today (Live)</span></div>
+    <div class="day-meta">
+      <span>Open <b>51,205</b></span>
+      <span>Last <b>50,794</b> (<span class="down">-0.80%</span>)</span>
+      <span>Range <b>1.51%</b></span>
+      <span class="na">Inside range</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session<span class="sstate closed">Closed</span></span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,241</span><span class="lvl-sub">7:00 AM · <span class="up">0.88% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,893</span><span class="lvl-sub">2:00 PM · <span class="up">0.19% above</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session<span class="sstate closed">Closed</span></span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,469</span><span class="lvl-sub">10:10 PM · <span class="up">1.33% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">51,037</span><span class="lvl-sub">4:30 PM · <span class="up">0.48% above</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session<span class="sstate closed">Closed</span></span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,413</span><span class="lvl-sub">10:30 PM · <span class="up">1.22% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,694</span><span class="lvl-sub">4:25 AM · <span class="down">0.20% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day<span class="sstate closed">Closed</span></span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">51,469</span><span class="lvl-sub">10:10 PM · <span class="up">1.33% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">50,694</span><span class="lvl-sub">4:25 AM · <span class="down">0.20% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>50,694</span><div class="rangebar"><span class="rseg asia" style="left:25.7%;width:44.9%" title="Asia range"></span><span class="rseg london" style="left:44.3%;width:55.7%" title="London range"></span><span class="rseg ny" style="left:0.0%;width:92.8%" title="New York range"></span><span class="rpin" style="left:12.9%" title="Last 50,794"></span></div><span>51,469</span></div>
+</article>
+<article class="day-card pdh-card">
+  <div class="day-head">
+    <div class="day-title">Thursday, Dec 3<span class="badge pdh">PDH / PDL</span></div>
+    <div class="day-meta">
+      <span>Open <b>51,190</b></span>
+      <span>Close <b>51,206</b> (<span class="up">+0.03%</span>)</span>
+      <span>Range <b>1.13%</b></span>
+      <span class="na">Inside range</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,203</span><span class="lvl-sub">7:00 AM · <span class="up">0.81% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">51,011</span><span class="lvl-sub">3:50 PM · <span class="up">0.43% above</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,187</span><span class="lvl-sub">12:20 AM · <span class="up">0.77% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,680</span><span class="lvl-sub">8:15 PM · <span class="down">0.22% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,248</span><span class="lvl-sub">4:55 AM · <span class="up">0.89% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,808</span><span class="lvl-sub">10:30 PM · <span class="up">0.03% above</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">PDH</span><span><span class="lvl-val">51,261</span><span class="lvl-sub">5:25 AM · <span class="up">0.92% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">PDL</span><span><span class="lvl-val">50,680</span><span class="lvl-sub">8:15 PM · <span class="down">0.22% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>50,680</span><div class="rangebar"><span class="rseg asia" style="left:57.0%;width:33.0%" title="Asia range"></span><span class="rseg london" style="left:0.0%;width:87.3%" title="London range"></span><span class="rseg ny" style="left:22.0%;width:75.7%" title="New York range"></span><span class="rpin" style="left:19.6%" title="Last 50,794"></span></div><span>51,261</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Wednesday, Dec 2</div>
+    <div class="day-meta">
+      <span>Open <b>51,020</b></span>
+      <span>Close <b>51,195</b> (<span class="up">+0.34%</span>)</span>
+      <span>Range <b>1.12%</b></span>
+      <span class="down">Below low</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,073</span><span class="lvl-sub">4:25 PM · <span class="up">0.55% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,924</span><span class="lvl-sub">2:35 PM · <span class="up">0.26% above</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,496</span><span class="lvl-sub">10:55 PM · <span class="up">1.38% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">51,024</span><span class="lvl-sub">4:40 PM · <span class="up">0.45% above</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,496</span><span class="lvl-sub">10:55 PM · <span class="up">1.38% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">51,073</span><span class="lvl-sub">10:30 PM · <span class="up">0.55% above</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">51,496</span><span class="lvl-sub">10:55 PM · <span class="up">1.38% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">50,924</span><span class="lvl-sub">2:35 PM · <span class="up">0.26% above</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>50,924</span><div class="rangebar"><span class="rseg asia" style="left:0.0%;width:26.0%" title="Asia range"></span><span class="rseg london" style="left:17.5%;width:82.5%" title="London range"></span><span class="rseg ny" style="left:26.0%;width:74.0%" title="New York range"></span></div><span>51,496</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Tuesday, Dec 1</div>
+    <div class="day-meta">
+      <span>Open <b>50,904</b></span>
+      <span>Close <b>51,040</b> (<span class="up">+0.27%</span>)</span>
+      <span>Range <b>0.75%</b></span>
+      <span class="na">Inside range</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,018</span><span class="lvl-sub">4:15 PM · <span class="up">0.44% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,814</span><span class="lvl-sub">7:00 AM · <span class="up">0.04% above</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,111</span><span class="lvl-sub">11:55 PM · <span class="up">0.62% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,730</span><span class="lvl-sub">11:15 PM · <span class="down">0.13% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,111</span><span class="lvl-sub">11:55 PM · <span class="up">0.62% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,730</span><span class="lvl-sub">11:15 PM · <span class="down">0.13% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">51,111</span><span class="lvl-sub">11:55 PM · <span class="up">0.62% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">50,730</span><span class="lvl-sub">11:15 PM · <span class="down">0.13% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>50,730</span><div class="rangebar"><span class="rseg asia" style="left:22.0%;width:53.5%" title="Asia range"></span><span class="rseg london" style="left:0.0%;width:100.0%" title="London range"></span><span class="rseg ny" style="left:0.0%;width:100.0%" title="New York range"></span><span class="rpin" style="left:16.8%" title="Last 50,794"></span></div><span>51,111</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Monday, Nov 30</div>
+    <div class="day-meta">
+      <span>Open <b>50,801</b></span>
+      <span>Close <b>50,896</b> (<span class="up">+0.19%</span>)</span>
+      <span>Range <b>0.65%</b></span>
+      <span class="na">Inside range</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,064</span><span class="lvl-sub">4:00 PM · <span class="up">0.53% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,801</span><span class="lvl-sub">7:10 AM · <span class="up">0.01% above</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,103</span><span class="lvl-sub">10:30 PM · <span class="up">0.61% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,777</span><span class="lvl-sub">11:30 PM · <span class="down">0.03% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">51,103</span><span class="lvl-sub">10:30 PM · <span class="up">0.61% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,774</span><span class="lvl-sub">12:40 AM · <span class="down">0.04% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">51,103</span><span class="lvl-sub">10:30 PM · <span class="up">0.61% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">50,774</span><span class="lvl-sub">12:40 AM · <span class="down">0.04% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>50,774</span><div class="rangebar"><span class="rseg asia" style="left:8.2%;width:79.9%" title="Asia range"></span><span class="rseg london" style="left:0.9%;width:99.1%" title="London range"></span><span class="rseg ny" style="left:0.0%;width:100.0%" title="New York range"></span><span class="rpin" style="left:6.1%" title="Last 50,794"></span></div><span>51,103</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Friday, Nov 27</div>
+    <div class="day-meta">
+      <span>Open <b>50,765</b></span>
+      <span>Close <b>50,851</b> (<span class="up">+0.17%</span>)</span>
+      <span>Range <b>0.90%</b></span>
+      <span class="na">Inside range</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span class="na">—</span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span class="na">—</span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">50,767</span><span class="lvl-sub">10:30 PM · <span class="down">0.05% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,423</span><span class="lvl-sub">10:55 PM · <span class="down">0.73% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">50,879</span><span class="lvl-sub">1:55 AM · <span class="up">0.17% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">50,423</span><span class="lvl-sub">10:55 PM · <span class="down">0.73% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">50,879</span><span class="lvl-sub">1:55 AM · <span class="up">0.17% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">50,423</span><span class="lvl-sub">10:55 PM · <span class="down">0.73% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>50,423</span><div class="rangebar"><span class="rseg london" style="left:0.0%;width:75.4%" title="London range"></span><span class="rseg ny" style="left:0.0%;width:100.0%" title="New York range"></span><span class="rpin" style="left:81.4%" title="Last 50,794"></span></div><span>50,879</span></div>
+</article></div></div><div class="lvl-pane" id="lvl-us100"><div class="ref-strip">
+  <div class="ref-item"><span class="ref-k">Last Price</span><span class="ref-v">26,925</span><span class="ref-d"><span class="na">~10m delayed</span></span></div>
+  <div class="ref-item"><span class="ref-k">PDH (Prev High)</span><span class="ref-v">27,793</span><span class="ref-d"><span class="up">3.22% above</span></span></div>
+  <div class="ref-item"><span class="ref-k">PDL (Prev Low)</span><span class="ref-v">27,012</span><span class="ref-d"><span class="up">0.32% above</span></span></div>
+  <div class="ref-item"><span class="ref-k">PDC (Prev Close)</span><span class="ref-v">27,656</span><span class="ref-d"><span class="up">2.71% above</span></span></div>
+  <div class="ref-item"><span class="ref-k">5-Day High</span><span class="ref-v">27,793</span><span class="ref-d"><span class="up">3.22% above</span></span></div>
+  <div class="ref-item"><span class="ref-k">5-Day Low</span><span class="ref-v">26,208</span><span class="ref-d"><span class="down">2.66% below</span></span></div>
+  <div class="ref-item"><span class="ref-k">Today Range</span><span class="ref-v">1.64× 5d avg</span><span class="ref-d"><span class="stretched">Stretched</span></span></div>
+</div><div class="day-cards">
+<article class="day-card today">
+  <div class="day-head">
+    <div class="day-title">Friday, Dec 4<span class="badge live">Today (Live)</span></div>
+    <div class="day-meta">
+      <span>Open <b>27,675</b></span>
+      <span>Last <b>26,925</b> (<span class="down">-2.71%</span>)</span>
+      <span>Range <b>3.32%</b></span>
+      <span class="na">Inside range</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session<span class="sstate closed">Closed</span></span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,737</span><span class="lvl-sub">9:05 AM · <span class="up">3.02% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">26,931</span><span class="lvl-sub">1:55 PM · <span class="up">0.02% above</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session<span class="sstate closed">Closed</span></span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,333</span><span class="lvl-sub">9:30 PM · <span class="up">1.52% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">26,883</span><span class="lvl-sub">11:05 PM · <span class="down">0.16% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session<span class="sstate closed">Closed</span></span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,307</span><span class="lvl-sub">10:30 PM · <span class="up">1.42% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">26,819</span><span class="lvl-sub">4:25 AM · <span class="down">0.39% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day<span class="sstate closed">Closed</span></span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">27,737</span><span class="lvl-sub">9:05 AM · <span class="up">3.02% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">26,819</span><span class="lvl-sub">4:25 AM · <span class="down">0.39% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>26,819</span><div class="rangebar"><span class="rseg asia" style="left:12.3%;width:87.7%" title="Asia range"></span><span class="rseg london" style="left:7.0%;width:49.0%" title="London range"></span><span class="rseg ny" style="left:0.0%;width:53.1%" title="New York range"></span><span class="rpin" style="left:11.6%" title="Last 26,925"></span></div><span>27,737</span></div>
+</article>
+<article class="day-card pdh-card">
+  <div class="day-head">
+    <div class="day-title">Thursday, Dec 3<span class="badge pdh">PDH / PDL</span></div>
+    <div class="day-meta">
+      <span>Open <b>27,360</b></span>
+      <span>Close <b>27,656</b> (<span class="up">+1.08%</span>)</span>
+      <span>Range <b>2.85%</b></span>
+      <span class="down">Below low</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,611</span><span class="lvl-sub">12:55 PM · <span class="up">2.55% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">27,193</span><span class="lvl-sub">7:55 AM · <span class="up">1.00% above</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,769</span><span class="lvl-sub">12:05 AM · <span class="up">3.13% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">27,012</span><span class="lvl-sub">8:45 PM · <span class="up">0.32% above</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,793</span><span class="lvl-sub">1:50 AM · <span class="up">3.22% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">27,295</span><span class="lvl-sub">10:30 PM · <span class="up">1.38% above</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">PDH</span><span><span class="lvl-val">27,793</span><span class="lvl-sub">1:50 AM · <span class="up">3.22% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">PDL</span><span><span class="lvl-val">27,012</span><span class="lvl-sub">8:45 PM · <span class="up">0.32% above</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>27,012</span><div class="rangebar"><span class="rseg asia" style="left:23.2%;width:53.5%" title="Asia range"></span><span class="rseg london" style="left:0.0%;width:96.9%" title="London range"></span><span class="rseg ny" style="left:36.3%;width:63.7%" title="New York range"></span></div><span>27,793</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Wednesday, Dec 2</div>
+    <div class="day-meta">
+      <span>Open <b>27,481</b></span>
+      <span>Close <b>27,377</b> (<span class="down">-0.38%</span>)</span>
+      <span>Range <b>1.16%</b></span>
+      <span class="down">Below low</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,544</span><span class="lvl-sub">8:55 AM · <span class="up">2.30% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">27,234</span><span class="lvl-sub">3:10 PM · <span class="up">1.15% above</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,553</span><span class="lvl-sub">10:55 PM · <span class="up">2.33% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">27,239</span><span class="lvl-sub">11:25 PM · <span class="up">1.17% above</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,553</span><span class="lvl-sub">10:55 PM · <span class="up">2.33% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">27,239</span><span class="lvl-sub">11:25 PM · <span class="up">1.17% above</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">27,553</span><span class="lvl-sub">10:55 PM · <span class="up">2.33% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">27,234</span><span class="lvl-sub">3:10 PM · <span class="up">1.15% above</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>27,234</span><div class="rangebar"><span class="rseg asia" style="left:0.0%;width:97.3%" title="Asia range"></span><span class="rseg london" style="left:1.6%;width:98.4%" title="London range"></span><span class="rseg ny" style="left:1.6%;width:98.4%" title="New York range"></span></div><span>27,553</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Tuesday, Dec 1</div>
+    <div class="day-meta">
+      <span>Open <b>27,082</b></span>
+      <span>Close <b>27,545</b> (<span class="up">+1.71%</span>)</span>
+      <span>Range <b>2.13%</b></span>
+      <span class="down">Below low</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,318</span><span class="lvl-sub">11:05 AM · <span class="up">1.46% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">27,037</span><span class="lvl-sub">7:00 AM · <span class="up">0.42% above</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,494</span><span class="lvl-sub">11:55 PM · <span class="up">2.11% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">27,128</span><span class="lvl-sub">4:30 PM · <span class="up">0.75% above</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,613</span><span class="lvl-sub">4:45 AM · <span class="up">2.56% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">27,140</span><span class="lvl-sub">10:40 PM · <span class="up">0.80% above</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">27,613</span><span class="lvl-sub">4:45 AM · <span class="up">2.56% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">27,037</span><span class="lvl-sub">7:00 AM · <span class="up">0.42% above</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>27,037</span><div class="rangebar"><span class="rseg asia" style="left:0.0%;width:48.7%" title="Asia range"></span><span class="rseg london" style="left:15.8%;width:63.5%" title="London range"></span><span class="rseg ny" style="left:18.0%;width:82.0%" title="New York range"></span></div><span>27,613</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Monday, Nov 30</div>
+    <div class="day-meta">
+      <span>Open <b>26,793</b></span>
+      <span>Close <b>27,085</b> (<span class="up">+1.09%</span>)</span>
+      <span>Range <b>1.70%</b></span>
+      <span class="na">Inside range</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,166</span><span class="lvl-sub">3:00 PM · <span class="up">0.90% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">26,783</span><span class="lvl-sub">7:15 AM · <span class="down">0.53% below</span></span></span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,141</span><span class="lvl-sub">12:15 AM · <span class="up">0.80% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">26,870</span><span class="lvl-sub">9:35 PM · <span class="down">0.20% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">27,240</span><span class="lvl-sub">4:50 AM · <span class="up">1.17% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">26,893</span><span class="lvl-sub">11:30 PM · <span class="down">0.12% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">27,240</span><span class="lvl-sub">4:50 AM · <span class="up">1.17% above</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">26,783</span><span class="lvl-sub">7:15 AM · <span class="down">0.53% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>26,783</span><div class="rangebar"><span class="rseg asia" style="left:0.0%;width:84.0%" title="Asia range"></span><span class="rseg london" style="left:19.2%;width:59.3%" title="London range"></span><span class="rseg ny" style="left:24.1%;width:75.9%" title="New York range"></span><span class="rpin" style="left:31.1%" title="Last 26,925"></span></div><span>27,240</span></div>
+</article>
+<article class="day-card">
+  <div class="day-head">
+    <div class="day-title">Friday, Nov 27</div>
+    <div class="day-meta">
+      <span>Open <b>26,580</b></span>
+      <span>Close <b>26,793</b> (<span class="up">+0.80%</span>)</span>
+      <span>Range <b>2.29%</b></span>
+      <span class="up">Above high</span>
+    </div>
+  </div>
+  <div class="sess-grid"><div class="sbox asia"><div class="sbox-head"><span class="sbox-name">Asia Session</span><span class="sbox-time">7:00 AM–4:30 PM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span class="na">—</span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span class="na">—</span></div></div><div class="sbox london"><div class="sbox-head"><span class="sbox-name">London Session</span><span class="sbox-time">4:30 PM–12:30 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">26,618</span><span class="lvl-sub">11:45 PM · <span class="down">1.14% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">26,208</span><span class="lvl-sub">11:05 PM · <span class="down">2.66% below</span></span></span></div></div><div class="sbox ny"><div class="sbox-head"><span class="sbox-name">New York Session</span><span class="sbox-time">10:30 PM–5:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">High</span><span><span class="lvl-val">26,816</span><span class="lvl-sub">1:55 AM · <span class="down">0.40% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Low</span><span><span class="lvl-val">26,208</span><span class="lvl-sub">11:05 PM · <span class="down">2.66% below</span></span></span></div></div><div class="sbox"><div class="sbox-head"><span class="sbox-name">Full Day</span><span class="sbox-time">7:00 AM–6:00 AM</span></div><div class="lvl-row"><span class="lvl-lbl">Day High</span><span><span class="lvl-val">26,816</span><span class="lvl-sub">1:55 AM · <span class="down">0.40% below</span></span></span></div><div class="lvl-row"><span class="lvl-lbl">Day Low</span><span><span class="lvl-val">26,208</span><span class="lvl-sub">11:05 PM · <span class="down">2.66% below</span></span></span></div></div></div>
+  <div class="rangebar-wrap"><span>26,208</span><div class="rangebar"><span class="rseg london" style="left:0.0%;width:67.4%" title="London range"></span><span class="rseg ny" style="left:0.0%;width:100.0%" title="New York range"></span></div><span>26,816</span></div>
+</article></div></div>
+</section>
+
+<footer>
+  <p>Session levels use Twelve Data 5-minute spot candles (XAU/USD) and Yahoo futures for indices. Compare exact entry prices against your broker chart.</p>
+</footer>
+</div>
+<script>
+(function(){
+  function activate(key, updateHash){
+    if (!document.getElementById("lvl-" + key)) key = "gold";
+    document.querySelectorAll("[data-tab]").forEach(function(b){
+      b.classList.toggle("active", b.getAttribute("data-tab") === key);
+    });
+    document.querySelectorAll(".lvl-pane").forEach(function(p){
+      p.classList.toggle("active", p.id === "lvl-" + key);
+    });
+    if (updateHash && history.replaceState){
+      history.replaceState(null, "", "#" + key);
+    }
+  }
+  document.querySelectorAll("[data-tab]").forEach(function(btn){
+    btn.addEventListener("click", function(){ activate(btn.getAttribute("data-tab"), true); });
+  });
+  function fromHash(){
+    var h = (location.hash || "").replace("#", "").toLowerCase();
+    if (h) activate(h, false);
+  }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+})();
+</script>
+</body></html>
